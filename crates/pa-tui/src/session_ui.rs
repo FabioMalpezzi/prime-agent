@@ -61,7 +61,7 @@ use stream::LoaderTokenTracker;
 use stream::SpeedStats;
 
 use std::collections::{BTreeMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{anyhow, Context, Result};
 use pa_types::daemon::{CycleDirection, DaemonCommand};
@@ -141,6 +141,14 @@ pub(crate) fn attach_capabilities() -> Vec<pa_types::daemon::DaemonClientCapabil
     ]
 }
 
+fn kernel_cwd(card: &crate::tool_card::ToolCallCard) -> Option<&Path> {
+    if card.result_partial || !pa_types::ai::is_python_tool_name(&card.name) {
+        return None;
+    }
+    let path = Path::new(card.result.as_ref()?.details.get("kernelCwd")?.as_str()?);
+    path.is_absolute().then_some(path)
+}
+
 pub(crate) fn last_assistant_text_of(chat: &[ChatEntry]) -> Option<String> {
     chat.iter().rev().find_map(|entry| match entry {
         ChatEntry::Assistant(message) => {
@@ -174,6 +182,8 @@ pub(crate) struct SessionUi {
     cwd: PathBuf,
     session_cwd: PathBuf,
     resume_changed: bool,
+    /// Follows the live kernel without changing session identity or completion roots.
+    pub(crate) worktree_cwd: PathBuf,
     session_dir: Option<PathBuf>,
     script_path: Option<PathBuf>,
     model_selection: ModelSelection,

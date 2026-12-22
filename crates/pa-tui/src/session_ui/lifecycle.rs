@@ -218,6 +218,7 @@ impl SessionUi {
             cwd: options.cwd.clone(),
             session_cwd: options.cwd.clone(),
             resume_changed: false,
+            worktree_cwd: options.cwd.clone(),
             session_dir: options.session_dir.clone(),
             script_path: options.script_path.clone(),
             model_selection: options.model_selection.clone(),
@@ -551,6 +552,7 @@ impl SessionUi {
                 .unwrap_or(false),
         );
         let reconstructed = reconstruct(&attach);
+        let mounted_session_changes = self.active_session_id != attach.active_session_id;
         self.active_session_id = attach.active_session_id;
         self.session_id = reconstructed.session_id;
         self.attach_event_generation
@@ -640,6 +642,27 @@ impl SessionUi {
         self.pending_run_streaming = Some(streaming);
         self.run_outcome = crate::program_status::Status::Done;
         self.streaming_index = None;
+        if mounted_session_changes {
+            let kernel_cwd = self
+                .pending_snapshot
+                .iter()
+                .flatten()
+                .rev()
+                .find_map(|entry| {
+                    if let ChatEntry::Tool(card) = entry {
+                        return super::kernel_cwd(card);
+                    }
+                    None
+                });
+            kernel_cwd
+                .or_else(|| {
+                    attach.snapshot["state"]["cwd"]
+                        .as_str()
+                        .map(std::path::Path::new)
+                })
+                .unwrap_or(&self.cwd)
+                .clone_into(&mut self.worktree_cwd);
+        }
         // The stash state follows the stable id of the session now rendered: the initial attach and
         // every in-place switch rebind through here.
         let stash_session_id = self.session_id.clone();
@@ -832,6 +855,7 @@ impl SessionUi {
         self.goal_view.reset_row_tracking();
         self.sync_goal_tray(view);
         self.sync_activity_dock(view);
+        self.update_sidebar_agents(view);
         view.pending_bash = held_bash;
         // The rebuild decides the mounted card's fate: a rebind drops it with the old transcript; a
         // resync runs the bashFinished edge — a run that ended behind the dead link settles its
@@ -1609,6 +1633,43 @@ mod backfill_tests {
     }
 
     #[tokio::test]
+    async fn sidebar_agents_follow_attach_and_roster_removals() {
+        let dir = tempfile::tempdir().unwrap();
+        let socket = dir.path().join("sidebar.sock");
+        let (mut session, server) = mock_session(&socket, mpsc::unbounded_channel().0).await;
+        let mut view = AgentView::new(crate::theme::Theme::builtin(
+            "prime",
+            crate::theme::ColorMode::TrueColor,
+        ));
+        view.sidebar_tab = Some(crate::view::SidebarTab::Agents);
+        session.roster = vec![json!({"agentId":"child", "status":"running", "summary":{
+            "parentActiveSessionId": session.active_session_id, "sessionName":"review",
+            "model":{"id":"provider/model"}
+        }})];
+        session.rebuild_view(&mut view, &RebuildKind::Rebind);
+        assert_eq!(
+            view.sidebar_agents,
+            vec![crate::view::SidebarAgent {
+                name: "review".into(),
+                status: "in corso".into(),
+                model: "model".into(),
+            }]
+        );
+        session.dirty = false;
+        session.apply_client_event(
+            crate::daemon_client::DaemonClientEvent::RosterUpdate {
+                changed: vec![],
+                removed: vec!["child".into()],
+                resync: false,
+            },
+            &mut view,
+        );
+        assert!(view.sidebar_agents.is_empty() && session.dirty);
+        drop(session);
+        server.abort();
+    }
+
+    #[tokio::test]
     async fn resume_follows_replacements_in_the_attached_worker_only() {
         let dir = tempfile::tempdir().unwrap();
         let socket = dir.path().join("resume.sock");
@@ -1633,6 +1694,31 @@ mod backfill_tests {
             session.apply_roster_update(vec![row], vec![], false);
             assert!(!session.resume_changed);
         }
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn worktree_follows_the_last_python_directory_on_attach() {
+        let dir = tempfile::tempdir().unwrap();
+        let socket = dir.path().join("worktree.sock");
+        let (session, server) = mock_session_with_handler(
+            &socket,
+            mpsc::unbounded_channel().0,
+            &[],
+            |kind, _| {
+                (kind == "attach").then(|| json!({
+                    "activeSessionId": "s1", "snapshot": {
+                        "activeSessionId": "s1", "summary": {"id": "s1", "cwd": "/tmp"},
+                        "state": {"sessionId": "s1", "cwd": "/tmp", "isStreaming": false},
+                        "messages": [
+                            {"role": "assistant", "content": [{"type": "toolCall", "id": "cd", "name": "python_repl", "arguments": {}}]},
+                            {"role": "toolResult", "toolName": "python_repl", "toolCallId": "cd", "content": [], "details": {"kernelCwd": "/tmp/linked"}}
+                        ], "lastEventSequence": 0
+                    }, "replay": {"status": "complete", "toSequence": 0}, "lastEventSequence": 0
+                }))
+            },
+        ).await;
+        assert_eq!(session.worktree_cwd, std::path::Path::new("/tmp/linked"));
         server.abort();
     }
 

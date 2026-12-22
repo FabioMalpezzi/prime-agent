@@ -712,6 +712,7 @@ impl ReplKernelManager {
                                     attachments: None,
                                     sent_agent_messages: None,
                                     bash_commands: None,
+                                    kernel_cwd: None,
                                     transcript_reads: None,
                                     inbox_messages: None,
                                     background_output: None,

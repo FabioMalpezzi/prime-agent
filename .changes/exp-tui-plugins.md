@@ -1,0 +1,1 @@
+- Use F2 and F3 to inspect subagents and tool calls beside the chat, and optionally display a local status command in the footer.

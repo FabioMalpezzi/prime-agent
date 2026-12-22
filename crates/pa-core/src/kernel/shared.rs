@@ -218,6 +218,8 @@ pub struct KernelError {
 /// Result of executing one cell.
 #[derive(Debug, Clone)]
 pub struct ExecuteResult {
+    /// Kernel working directory at cell completion, if reported by the runtime.
+    pub kernel_cwd: Option<String>,
     pub stdout: String,
     pub stderr: String,
     /// Text of the cell's trailing expression value, if the cell produced one.

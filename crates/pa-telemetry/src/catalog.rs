@@ -260,8 +260,20 @@ pub const AUTH_CATEGORIES: &[&str] = &[
 ];
 
 pub const FEATURE_NAMES: &[&str] = &[
-    "model", "login", "logout", "effort", "goal", "new", "resume", "fork", "clone", "tree",
-    "feedback", "factory",
+    "model",
+    "login",
+    "logout",
+    "effort",
+    "goal",
+    "new",
+    "resume",
+    "fork",
+    "clone",
+    "tree",
+    "feedback",
+    "factory",
+    "status_plugin",
+    "activity_sidebar",
 ];
 
 pub const FEATURE_OUTCOMES: &[&str] = &[
@@ -750,6 +762,25 @@ const AGENT_SESSION_ENDED: EventRule = EventRule {
         ("feature_factory_failed_count", optional(count())),
         ("feature_factory_canceled_count", optional(count())),
         ("feature_factory_unavailable_count", optional(count())),
+        ("feature_status_plugin_initiated_count", optional(count())),
+        ("feature_status_plugin_completed_count", optional(count())),
+        ("feature_status_plugin_failed_count", optional(count())),
+        ("feature_status_plugin_canceled_count", optional(count())),
+        ("feature_status_plugin_unavailable_count", optional(count())),
+        (
+            "feature_activity_sidebar_initiated_count",
+            optional(count()),
+        ),
+        (
+            "feature_activity_sidebar_completed_count",
+            optional(count()),
+        ),
+        ("feature_activity_sidebar_failed_count", optional(count())),
+        ("feature_activity_sidebar_canceled_count", optional(count())),
+        (
+            "feature_activity_sidebar_unavailable_count",
+            optional(count()),
+        ),
     ],
 };
 
@@ -1092,6 +1123,25 @@ const TUI_EXIT: EventRule = EventRule {
         ("feature_factory_failed_count", optional(count())),
         ("feature_factory_canceled_count", optional(count())),
         ("feature_factory_unavailable_count", optional(count())),
+        ("feature_status_plugin_initiated_count", optional(count())),
+        ("feature_status_plugin_completed_count", optional(count())),
+        ("feature_status_plugin_failed_count", optional(count())),
+        ("feature_status_plugin_canceled_count", optional(count())),
+        ("feature_status_plugin_unavailable_count", optional(count())),
+        (
+            "feature_activity_sidebar_initiated_count",
+            optional(count()),
+        ),
+        (
+            "feature_activity_sidebar_completed_count",
+            optional(count()),
+        ),
+        ("feature_activity_sidebar_failed_count", optional(count())),
+        ("feature_activity_sidebar_canceled_count", optional(count())),
+        (
+            "feature_activity_sidebar_unavailable_count",
+            optional(count()),
+        ),
         ("input_received_count", optional(count())),
         ("input_queued_count", optional(count())),
         ("input_preparation_count", optional(count())),

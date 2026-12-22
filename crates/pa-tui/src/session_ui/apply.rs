@@ -224,7 +224,7 @@ impl SessionUi {
 
     /// Report a feature attempt's observed outcome (`agent feature
     /// outcome`), fire-and-forget.
-    pub(super) fn track_feature_outcome(
+    pub(crate) fn track_feature_outcome(
         &mut self,
         feature: &'static str,
         outcome: &'static str,
@@ -361,6 +361,7 @@ impl SessionUi {
                 resync,
             } => {
                 self.apply_roster_update(changed, removed, resync);
+                self.update_sidebar_agents(view);
                 self.update_subagent_summary(view);
                 self.dirty = true;
             }
@@ -1076,6 +1077,9 @@ impl SessionUi {
                 card.result = Some(result);
                 card.result_partial = partial;
                 if !partial {
+                    if let Some(path) = super::kernel_cwd(card) {
+                        self.worktree_cwd = path.into();
+                    }
                     card.ended_at = Some(std::time::Instant::now());
                     self.pending_tools.remove(tool_call_id);
                     self.track_ipython_bash_rendered(card);

@@ -66,6 +66,43 @@ impl SessionUi {
         )
     }
 
+    /// Refresh only on opening the agents tab, attaching, or receiving a roster push.
+    pub(crate) fn update_sidebar_agents(&self, view: &mut AgentView) {
+        use crate::agents_view_forest::{session_model, session_title};
+        use crate::subagents::{
+            descendant_entries_with_depth, entry_status, is_decision_child_summary,
+        };
+        use crate::view::{SidebarAgent, SidebarTab};
+        use pa_types::daemon::agent_roster::AgentRosterStatus;
+
+        if view.sidebar_tab != Some(SidebarTab::Agents) {
+            return;
+        }
+        let mut rows = Vec::new();
+        for (entry, _) in descendant_entries_with_depth(&self.roster, &self.session_identity()) {
+            let summary = &entry["summary"];
+            if is_decision_child_summary(summary) {
+                continue;
+            }
+            let (priority, status) = match entry_status(entry) {
+                AgentRosterStatus::Running => (0, "in corso"),
+                AgentRosterStatus::Idle => (1, "in attesa"),
+                AgentRosterStatus::Inactive => (2, "inattivo"),
+            };
+            rows.push((priority, status, summary));
+        }
+        rows.sort_by_key(|row| row.0);
+        view.sidebar_agents = rows
+            .into_iter()
+            .take(50)
+            .map(|(_, status, summary)| SidebarAgent {
+                name: session_title(summary),
+                status: status.to_owned(),
+                model: session_model(summary),
+            })
+            .collect();
+    }
+
     /// Refresh the activity dock and the title's cost (the only writer
     /// of `chrome.cost_usd`).
     pub(super) fn update_subagent_summary(&mut self, view: &mut AgentView) {

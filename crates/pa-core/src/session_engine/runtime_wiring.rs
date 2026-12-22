@@ -587,6 +587,7 @@ pub(crate) fn convert_execute_result(
         diffs: result.diffs.unwrap_or_default(),
         sent_agent_messages: result.sent_agent_messages.unwrap_or_default(),
         bash_commands: result.bash_commands,
+        kernel_cwd: result.kernel_cwd,
         transcript_reads: result.transcript_reads.unwrap_or_default(),
         inbox_messages: result.inbox_messages.unwrap_or_default(),
         detached: result.detached,

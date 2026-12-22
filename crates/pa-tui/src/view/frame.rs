@@ -16,14 +16,25 @@ impl AgentView {
     /// Compose the fullscreen frame: top bar, transcript window, dock —
     /// exactly `height` rows.
     pub fn render_frame(&mut self, width: usize, height: usize) -> Vec<Line> {
+        const SIDEBAR: usize = 44;
         if self.terminal_rows != height as u16 {
             self.set_terminal_rows(height as u16);
         }
         // The fullscreen compose forces image components to their textual fallback: re-emitting
         // an image placement each repaint would corrupt the display.
-        let frame = crate::image_component::with_fullscreen_image_fallback(|| {
-            self.render_frame_inner(width, height)
+        let split = self.sidebar_tab.is_some() && self.overlay.is_none() && width >= SIDEBAR + 61;
+        let chat_width = if split { width - SIDEBAR } else { width };
+        let mut frame = crate::image_component::with_fullscreen_image_fallback(|| {
+            self.render_frame_inner(chat_width, height)
         });
+        self.sidebar_start = split.then_some(chat_width);
+        if split {
+            let panel = super::sidebar::render(self, SIDEBAR, height);
+            for (row, right) in frame.iter_mut().zip(panel) {
+                *row = pad_row(std::mem::take(row), chat_width);
+                row.extend(right);
+            }
+        }
         // The composed frame is the click surface (TS `hyperlinkAt` reads the last painted
         // frame's OSC 8 sequences): one scan serves every pane.
         self.frame_links = crate::hyperlinks::frame_link_ranges(&frame);
@@ -156,16 +167,8 @@ impl AgentView {
         let top = render_top_bar(&self.chrome, &self.theme, width);
         let top_rows = 1;
         let dock = match overlay_dock {
-            // The replacement surfaces swap only the editor part; the `/speed` footer stays
-            // the dock's last row (TS `footerSlot`).
             Some(mut dock) => {
-                if let Some(speed) = &self.chrome.speed_text {
-                    dock.push(crate::chrome::render_speed_footer(
-                        speed,
-                        &self.theme,
-                        width,
-                    ));
-                }
+                dock.extend(self.plugin_footer(width));
                 dock
             }
             None => self.render_dock(width),

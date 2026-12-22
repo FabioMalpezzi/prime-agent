@@ -12,6 +12,24 @@ use crate::{Line, Span};
 use ratatui::style::Style;
 
 impl AgentView {
+    pub(super) fn plugin_footer(&self, width: usize) -> Option<Line> {
+        let speed = self.chrome.speed_text.as_deref();
+        let Some(label) = &self.plugin_label else {
+            return speed.map(|text| crate::chrome::render_speed_footer(text, &self.theme, width));
+        };
+        let left = crate::chrome::truncate_path_middle(label, width);
+        let room = width.saturating_sub(crate::width::str_width(&left));
+        let mut row = vec![Span::styled(
+            left,
+            Style::default().fg(ratatui::style::Color::Yellow),
+        )];
+        if let Some(text) = speed.filter(|text| room > crate::width::str_width(text)) {
+            row.push(Span::raw(" ".repeat(room - crate::width::str_width(text))));
+            row.extend(crate::chrome::render_speed_footer(text, &self.theme, room));
+        }
+        Some(row)
+    }
+
     pub fn render_dock(&mut self, width: usize) -> Vec<Line> {
         // The queued-input strip sits directly above the prompt dock rows
         // (TS `queuedMessagesContainer` above the editor).
@@ -59,15 +77,7 @@ impl AgentView {
             }
             lines.extend(frame);
         }
-        // The `/speed` footer (TS `footerSlot`): a dim row only while
-        // the display is on with a sample.
-        if let Some(speed) = &self.chrome.speed_text {
-            lines.push(crate::chrome::render_speed_footer(
-                speed,
-                &self.theme,
-                width,
-            ));
-        }
+        lines.extend(self.plugin_footer(width));
         lines
     }
 

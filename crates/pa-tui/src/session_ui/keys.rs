@@ -99,6 +99,22 @@ impl SessionUi {
         let release_was_drag = left && !event.press && self.left_mouse_dragged;
         let row = event.y.saturating_sub(1) as usize;
         let col = event.x.saturating_sub(1) as usize;
+        if let Some(start) = view.sidebar_start.filter(|&start| col >= start) {
+            if left && event.press && !event.motion && row == 0 {
+                let tab = match col - start {
+                    2..=15 => crate::view::SidebarTab::Agents,
+                    21..=31 => crate::view::SidebarTab::Calls,
+                    _ => return,
+                };
+                view.sidebar_tab = Some(tab);
+                self.update_sidebar_agents(view);
+                self.dirty = true;
+            }
+            if !view.is_dragging_selection() {
+                self.pressed_hyperlink = None;
+                return;
+            }
+        }
         if left && event.press {
             self.left_mouse_dragged = event.motion;
             if !event.motion {
@@ -371,6 +387,20 @@ impl SessionUi {
                 view.clear_selection();
                 self.dirty = true;
             }
+        }
+        if view.overlay.is_none() && matches!(id.as_deref(), Some("f2" | "f3")) {
+            let tab = if id.as_deref() == Some("f2") {
+                crate::view::SidebarTab::Agents
+            } else {
+                crate::view::SidebarTab::Calls
+            };
+            view.sidebar_tab = (view.sidebar_tab != Some(tab)).then_some(tab);
+            if view.sidebar_tab.is_some() {
+                self.update_sidebar_agents(view);
+                self.track_feature_outcome("activity_sidebar", "completed", None);
+            }
+            self.dirty = true;
+            return Ok(());
         }
         // The open overlay owns the frame: its keys go before the editor, viewport keys, and
         // Ctrl+C. The onboarding pane drives its own input loop, and the reload box takes no keys.

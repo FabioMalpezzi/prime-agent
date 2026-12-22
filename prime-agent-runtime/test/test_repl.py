@@ -128,6 +128,11 @@ class ReplTest(unittest.TestCase):
         self.addCleanup(self.repl.close)
         self.ready_event, self.ready_ms = self.repl.ready()
 
+    def test_execute_reports_cwd_after_chdir(self) -> None:
+        with tempfile.TemporaryDirectory() as target:
+            events = self.repl.execute("move", f"import os; os.chdir({target!r})")
+            self.assertEqual(one(events, "done")["cwd"], os.path.realpath(target))
+
     def enabled_factory_repl(self) -> ReplProcess:
         """One repl whose kernel runs with the factory opt-in gate enabled:
         the agent dir points at a temp dir whose settings.json carries the

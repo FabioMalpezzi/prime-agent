@@ -897,7 +897,14 @@ async def _handle_execute(req: dict[str, Any], ns: dict[str, Any]) -> None:
             _send({"event": "result", "id": cell_id, "text": result_text})
         if error is not None:
             _send(error)
-        _send({"event": "done", "id": cell_id, "status": status})
+        done = {"event": "done", "id": cell_id, "status": status}
+        try:
+            cwd = os.getcwd()
+            cwd.encode("utf-8")  # JSON strings cannot carry surrogate-escaped bytes.
+            done["cwd"] = cwd
+        except (OSError, UnicodeEncodeError):
+            pass  # A removed or unrepresentable directory must not prevent completion.
+        _send(done)
     finally:
         if suppress_token is not None:
             file_guard.exit_suppress(suppress_token)

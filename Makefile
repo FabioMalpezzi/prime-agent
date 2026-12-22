@@ -1,5 +1,6 @@
 # Merge gate (AGENTS.md): fmt + clippy + test + release build must pass before every merge.
 check:
+	python3 -B examples/tui-plugins/test_git_footer.py
 	cargo fmt --all --check
 	cargo clippy --workspace --all-targets -- -D warnings
 	cargo test --workspace

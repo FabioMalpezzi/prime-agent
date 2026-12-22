@@ -283,6 +283,11 @@ impl Inner {
                     .then(|| std::mem::take(&mut buffers.attachments)),
                 sent_agent_messages: (!buffers.sent_agent_messages.is_empty())
                     .then(|| std::mem::take(&mut buffers.sent_agent_messages)),
+                kernel_cwd: done_fields
+                    .as_ref()
+                    .and_then(|fields| fields.get("cwd"))
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
                 bash_commands: buffers.bash_commands.take(),
                 transcript_reads: (!buffers.transcript_reads.is_empty())
                     .then(|| std::mem::take(&mut buffers.transcript_reads)),

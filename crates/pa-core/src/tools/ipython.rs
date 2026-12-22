@@ -54,6 +54,8 @@ pub enum ExecuteStatus {
 
 #[derive(Debug, Clone, Default)]
 pub struct ExecuteResult {
+    /// Kernel working directory at cell completion, if reported by the runtime.
+    pub kernel_cwd: Option<String>,
     pub status: ExecuteStatus,
     pub stdout: String,
     pub stderr: String,
@@ -295,6 +297,9 @@ pub fn settled_cell_output_text(result: &ExecuteResult, background_output: Optio
 /// tool result and the background completion notice share; the callers add
 /// their own identity keys (status, ids, restarts) around it.
 pub fn settled_cell_details(details: &mut serde_json::Value, result: &ExecuteResult) {
+    if let Some(cwd) = &result.kernel_cwd {
+        details["kernelCwd"] = json!(cwd);
+    }
     if let Some(bash) = &result.bash_commands {
         details["bashCommands"] = json!({
             "first": bash.first,

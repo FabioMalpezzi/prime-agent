@@ -22,6 +22,20 @@ pub(crate) mod lazy;
 mod panels;
 mod restyle;
 mod rows;
+mod sidebar;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SidebarTab {
+    Agents,
+    Calls,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SidebarAgent {
+    pub(crate) name: String,
+    pub(crate) status: String,
+    pub(crate) model: String,
+}
 
 use layout::EntryLayout;
 
@@ -99,6 +113,10 @@ pub struct AgentView {
     pub code_block_indent: String,
     pub editor: Editor,
     pub chrome: ChromeState,
+    pub(crate) sidebar_start: Option<usize>,
+    pub(crate) sidebar_tab: Option<SidebarTab>,
+    pub(crate) sidebar_agents: Vec<SidebarAgent>,
+    pub(crate) plugin_label: Option<String>,
     /// Queued input parked behind the running turn (steering/follow-up
     /// lanes); renders as the dim strip above the prompt dock.
     pub queued: crate::queued::QueuedMessages,
@@ -385,6 +403,10 @@ impl AgentView {
             code_block_indent: "  ".to_string(),
             editor: Editor::new(),
             chrome: ChromeState::default(),
+            sidebar_start: None,
+            sidebar_tab: None,
+            sidebar_agents: Vec::new(),
+            plugin_label: None,
             queued: crate::queued::QueuedMessages::default(),
             queue_selected: None,
             chat: Vec::new(),
