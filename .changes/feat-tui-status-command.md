@@ -1,0 +1,1 @@
+- Set `PRIME_AGENT_STATUS_PLUGIN` to display a local command’s output alongside `/speed` below the editor.

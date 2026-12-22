@@ -916,8 +916,22 @@ async fn run_interactive_surface(
     // The session's event stream; `None` once it closed, until a reattach installs the fresh one
     // (a closed receiver resolves instantly and forever, which would hot-spin the select).
     let mut events = Some(events);
+    let mut status_plugin = if headless {
+        None
+    } else {
+        crate::status_plugin::StatusPlugin::start(&session)
+    };
+    if status_plugin.is_some() {
+        session.track_feature_outcome("status_plugin", "initiated", None);
+    }
 
     'run: while running {
+        if status_plugin
+            .as_ref()
+            .is_some_and(|plugin| plugin.observe(&session))
+        {
+            session.dirty |= view.plugin_label.take().is_some();
+        }
         if !session.dirty {
             session.spawn_transcript_page(&mut view);
         }
@@ -1460,6 +1474,17 @@ async fn run_interactive_surface(
             _ => None,
         };
         tokio::select! {
+            label = async {
+                match &mut status_plugin {
+                    Some(plugin) => plugin.next().await,
+                    None => std::future::pending().await,
+                }
+            } => {
+                if view.plugin_label != label {
+                    view.plugin_label = label;
+                    session.dirty = true;
+                }
+            }
             maybe_event = async {
                 match events.as_mut() {
                     Some(receiver) => receiver.recv().await,

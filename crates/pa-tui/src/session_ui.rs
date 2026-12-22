@@ -172,7 +172,7 @@ pub(crate) struct SessionUi {
     pub(crate) attach_cursor_present: bool,
     session_name: Option<String>,
     cwd: PathBuf,
-    session_cwd: PathBuf,
+    pub(crate) session_cwd: PathBuf,
     resume_changed: bool,
     session_dir: Option<PathBuf>,
     script_path: Option<PathBuf>,

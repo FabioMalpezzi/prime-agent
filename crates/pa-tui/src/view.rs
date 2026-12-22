@@ -99,6 +99,7 @@ pub struct AgentView {
     pub code_block_indent: String,
     pub editor: Editor,
     pub chrome: ChromeState,
+    pub(crate) plugin_label: Option<String>,
     /// Queued input parked behind the running turn (steering/follow-up
     /// lanes); renders as the dim strip above the prompt dock.
     pub queued: crate::queued::QueuedMessages,
@@ -385,6 +386,7 @@ impl AgentView {
             code_block_indent: "  ".to_string(),
             editor: Editor::new(),
             chrome: ChromeState::default(),
+            plugin_label: None,
             queued: crate::queued::QueuedMessages::default(),
             queue_selected: None,
             chat: Vec::new(),

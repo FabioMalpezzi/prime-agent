@@ -156,16 +156,8 @@ impl AgentView {
         let top = render_top_bar(&self.chrome, &self.theme, width);
         let top_rows = 1;
         let dock = match overlay_dock {
-            // The replacement surfaces swap only the editor part; the `/speed` footer stays
-            // the dock's last row (TS `footerSlot`).
             Some(mut dock) => {
-                if let Some(speed) = &self.chrome.speed_text {
-                    dock.push(crate::chrome::render_speed_footer(
-                        speed,
-                        &self.theme,
-                        width,
-                    ));
-                }
+                dock.extend(self.plugin_footer(width));
                 dock
             }
             None => self.render_dock(width),
