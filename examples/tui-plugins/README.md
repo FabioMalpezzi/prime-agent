@@ -1,5 +1,7 @@
 # Experimental TUI extensions
 
+This branch builds on the [status command proposal](../../docs/tui-status-command.md). It adds a Git label and a native activity sidebar that also displays the label. Here `cwd` follows the Python kernel when available, unlike the session-only directory in the proposal. The sidebar reads activity locally; the executable never receives the roster or tool calls.
+
 Build from the checkout root with `cargo build --locked --release -p pa-cli --bin prime-agent`. Start the interactive client with a trusted executable (Unix):
 
 ```sh
