@@ -792,6 +792,17 @@ impl SessionUi {
             "rlm-max-depth" => {
                 self.handle_rlm_max_depth_command(view, &resolved.args);
             }
+            "sottoagenti" => {
+                let tab = match resolved.args.trim() {
+                    "" => crate::view::SidebarTab::Agents,
+                    "chiamate" => crate::view::SidebarTab::Calls,
+                    _ => {
+                        self.error_row("Uso: /sottoagenti [chiamate]", view);
+                        return Ok(());
+                    }
+                };
+                self.open_sidebar(tab, view);
+            }
             "speed" => {
                 let arg = resolved.args.trim().to_lowercase();
                 if !arg.is_empty() && arg != "on" && arg != "off" {
@@ -1038,6 +1049,37 @@ mod tests {
     use super::*;
     use crate::chat::ChatEntry;
     use tokio::sync::mpsc;
+
+    #[tokio::test]
+    async fn sottoagenti_opens_the_requested_tab_without_toggling_it_closed() {
+        use crate::view::SidebarTab;
+
+        let dir = tempfile::tempdir().unwrap();
+        let (mut session, server) = super::super::lifecycle::mock_session_with_handler(
+            &dir.path().join("sidebar.sock"),
+            mpsc::unbounded_channel().0,
+            &[],
+            |_, _| None,
+        )
+        .await;
+        let mut view = AgentView::new(crate::theme::Theme::builtin(
+            "prime",
+            crate::theme::ColorMode::TrueColor,
+        ));
+        for (command, tab) in [
+            ("/sottoagenti", SidebarTab::Agents),
+            ("/sottoagenti chiamate", SidebarTab::Calls),
+            ("/sottoagenti chiamate", SidebarTab::Calls),
+            ("/sottoagenti", SidebarTab::Agents),
+        ] {
+            session
+                .handle_slash(command, SubmitBehavior::Steer, &mut view)
+                .await
+                .unwrap();
+            assert_eq!(view.sidebar_tab, Some(tab));
+        }
+        server.abort();
+    }
 
     #[tokio::test(flavor = "multi_thread")]
     async fn name_renames_off_the_ui_loop_and_drops_stale_replies() {

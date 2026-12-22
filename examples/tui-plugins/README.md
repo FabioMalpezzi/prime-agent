@@ -22,4 +22,4 @@ Write one plain UTF-8 line to stdout. The client clears the label on empty or in
 
 ## Built-in activity sidebar
 
-Press **F2** for **Sottoagenti** or **F3** for **Chiamate**. Press the active key again to close. The right pane takes 44 columns and hides below 105 columns or while an overlay owns the screen. This is a local, read-only view, not a second output channel for the external command. It uses data already available to the terminal client. It cannot inspect private child transcripts or submit prompts.
+Use `/sottoagenti` (**F2**) for **Sottoagenti** or `/sottoagenti chiamate` (**F3**) for **Chiamate**. Repeating a command keeps its tab open. Press the active key again to close. The right pane takes 44 columns and hides below 105 columns or while an overlay owns the screen. This is a local, read-only view, not a second output channel for the external command. It uses data already available to the terminal client. It cannot inspect private child transcripts or submit prompts.

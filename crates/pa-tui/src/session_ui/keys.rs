@@ -106,9 +106,7 @@ impl SessionUi {
                     21..=31 => crate::view::SidebarTab::Calls,
                     _ => return,
                 };
-                view.sidebar_tab = Some(tab);
-                self.update_sidebar_agents(view);
-                self.dirty = true;
+                self.open_sidebar(tab, view);
             }
             if !view.is_dragging_selection() {
                 self.pressed_hyperlink = None;
@@ -394,12 +392,12 @@ impl SessionUi {
             } else {
                 crate::view::SidebarTab::Calls
             };
-            view.sidebar_tab = (view.sidebar_tab != Some(tab)).then_some(tab);
-            if view.sidebar_tab.is_some() {
-                self.update_sidebar_agents(view);
-                self.track_feature_outcome("activity_sidebar", "completed", None);
+            if view.sidebar_tab == Some(tab) {
+                view.sidebar_tab = None;
+                self.dirty = true;
+            } else {
+                self.open_sidebar(tab, view);
             }
-            self.dirty = true;
             return Ok(());
         }
         // The open overlay owns the frame: its keys go before the editor, viewport keys, and

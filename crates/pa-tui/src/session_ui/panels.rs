@@ -66,6 +66,15 @@ impl SessionUi {
         )
     }
 
+    pub(super) fn open_sidebar(&mut self, tab: crate::view::SidebarTab, view: &mut AgentView) {
+        if view.sidebar_tab.is_none() {
+            self.track_feature_outcome("activity_sidebar", "completed", None);
+        }
+        view.sidebar_tab = Some(tab);
+        self.update_sidebar_agents(view);
+        self.dirty = true;
+    }
+
     /// Refresh only on opening the agents tab, attaching, or receiving a roster push.
     pub(crate) fn update_sidebar_agents(&self, view: &mut AgentView) {
         use crate::agents_view_forest::{session_model, session_title};
