@@ -17,12 +17,9 @@ impl AgentView {
         let Some(label) = &self.plugin_label else {
             return speed.map(|text| crate::chrome::render_speed_footer(text, &self.theme, width));
         };
-        let left = crate::chrome::truncate_path_middle(label, width);
+        let left = crate::width::truncate_to_width(label, width, "…");
         let room = width.saturating_sub(crate::width::str_width(&left));
-        let mut row = vec![Span::styled(
-            left,
-            Style::default().fg(ratatui::style::Color::Yellow),
-        )];
+        let mut row = vec![Span::styled(left, self.theme.fg_style(ThemeColor::Accent))];
         if let Some(text) = speed.filter(|text| room > crate::width::str_width(text)) {
             row.push(Span::raw(" ".repeat(room - crate::width::str_width(text))));
             row.extend(crate::chrome::render_speed_footer(text, &self.theme, room));
@@ -187,5 +184,37 @@ impl AgentView {
             vec![Span::styled(rule, border)],
         ];
         rows
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::theme::{ColorMode, Theme};
+    use crate::width::str_width;
+
+    #[test]
+    fn plugin_footer_shares_one_row_with_speed_and_prioritizes_the_label() {
+        let mut view = AgentView::new(Theme::builtin("prime", ColorMode::TrueColor));
+        let label = "歯 · status";
+        view.plugin_label = Some(label.into());
+        let width = str_width(label);
+        let accent = view.theme.fg_style(ThemeColor::Accent);
+        let status = Span::styled(label, accent);
+        assert_eq!(view.plugin_footer(width), Some(vec![status.clone()]));
+        view.chrome.speed_text = Some("8 tok/s".into());
+        assert_eq!(view.plugin_footer(width), Some(vec![status.clone()]));
+        let mut expected = vec![status, Span::raw("   ")];
+        expected.extend(crate::chrome::render_speed_footer(
+            "8 tok/s",
+            &view.theme,
+            7,
+        ));
+        assert_eq!(view.plugin_footer(width + 10), Some(expected));
+        view.plugin_label = Some("Building 42 targets".into());
+        assert_eq!(
+            view.plugin_footer(9),
+            Some(vec![Span::styled("Building…", accent)])
+        );
     }
 }

@@ -47,13 +47,13 @@ Read one JSON object from standard input through EOF. Do not wait for a newline.
 - `turn.started` or `turn.completed`: the session became busy or idle. Completion does not imply success.
 - `refresh`: about two seconds after the previous invocation finishes if nothing changes.
 
-Updates run serially and rapid changes can coalesce. Compute the label from the current snapshot; do not count events or use them as an audit log.
+Updates run serially and rapid changes can coalesce. A session, directory or busy-state change clears the old label before the next paint. Results from before the change are discarded even if the state has since changed back. A periodic refresh never replaces a pending change event. Each idle client can launch approximately 1,800 short-lived processes per hour at the two-second refresh interval. Compute the label from the current snapshot; do not count events or use them as an audit log.
 
 Write one plain UTF-8 label to standard output and exit successfully within one second. The limit is 4,096 bytes including whitespace. The TUI trims surrounding whitespace and rejects remaining control characters, including ANSI escapes. Empty, invalid or oversized output, launch failures, timeouts and nonzero exits leave no custom label. Standard error is discarded. Long labels are shortened to fit; the speed indicator appears alongside the label only when space permits.
 
 ## Security
 
-Use a trusted executable in a directory you control. The TUI launches it directly from the executable's parent directory with the environment cleared except for `PATH=/usr/bin:/bin`. The snapshot excludes prompts, transcripts and session IDs, but does disclose the session path. Treat that path as data, never as shell code. The command runs with your permissions, not in a sandbox. Avoid printing secrets or launching background processes.
+Use a trusted executable in a directory you control. The TUI launches it directly from the executable's parent directory with the environment cleared except for `PATH=/usr/bin:/bin`. The snapshot excludes prompts, transcripts and session IDs, but does disclose the session path. Treat that path as data, never as shell code. The command runs with your permissions, not in a sandbox. Avoid printing secrets or launching background processes. On timeout only the direct child is targeted for termination. Descendants can outlive it and open output pipes can delay completion.
 
 ## Manual checks
 

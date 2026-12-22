@@ -217,6 +217,7 @@ impl SessionUi {
             session_name: None,
             cwd: options.cwd.clone(),
             session_cwd: options.cwd.clone(),
+            status_plugin: None,
             resume_changed: false,
             session_dir: options.session_dir.clone(),
             script_path: options.script_path.clone(),
@@ -911,6 +912,7 @@ impl SessionUi {
             self.session_cwd = cwd.to_owned();
             self.resume_changed = true;
         }
+        self.observe_status();
     }
 
     /// Refresh context usage from `get_session_stats`: tokens, context window,

@@ -916,22 +916,11 @@ async fn run_interactive_surface(
     // The session's event stream; `None` once it closed, until a reattach installs the fresh one
     // (a closed receiver resolves instantly and forever, which would hot-spin the select).
     let mut events = Some(events);
-    let mut status_plugin = if headless {
-        None
-    } else {
-        crate::status_plugin::StatusPlugin::start(&session)
-    };
-    if status_plugin.is_some() {
-        session.track_feature_outcome("status_plugin", "initiated", None);
+    if !headless {
+        session.start_status_plugin();
     }
 
     'run: while running {
-        if status_plugin
-            .as_ref()
-            .is_some_and(|plugin| plugin.observe(&session))
-        {
-            session.dirty |= view.plugin_label.take().is_some();
-        }
         if !session.dirty {
             session.spawn_transcript_page(&mut view);
         }
@@ -1319,6 +1308,7 @@ async fn run_interactive_surface(
                         // Ctrl+C exit hint): the refresh below the select only reaches the frame
                         // gate, and the inline paint clears `dirty` — an idle terminal would
                         // otherwise never show the armed hint.
+                        session.sync_status_label(&mut view);
                         view.chrome.tray_override = session.tray_override(&view);
                         crate::app::draw(renderer, &mut view)?;
                         // The 16ms gate measures its interval from this frame.
@@ -1474,17 +1464,7 @@ async fn run_interactive_surface(
             _ => None,
         };
         tokio::select! {
-            label = async {
-                match &mut status_plugin {
-                    Some(plugin) => plugin.next().await,
-                    None => std::future::pending().await,
-                }
-            } => {
-                if view.plugin_label != label {
-                    view.plugin_label = label;
-                    session.dirty = true;
-                }
-            }
+            () = session.status_changed() => {}
             maybe_event = async {
                 match events.as_mut() {
                     Some(receiver) => receiver.recv().await,
@@ -1937,6 +1917,7 @@ async fn run_interactive_surface(
         // The tray override row follows the session's hint state on every frame. Refreshed here —
         // after the select, right before the paint — because a loop-top refresh goes stale across
         // the select's sleep: the expiry wake would repaint the hint with the pre-sleep value.
+        session.sync_status_label(&mut view);
         view.chrome.tray_override = session.tray_override(&view);
 
         // The frame gate: at most one render per MIN_RENDER_INTERVAL_MS — every state change inside

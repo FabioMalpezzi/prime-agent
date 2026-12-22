@@ -5,33 +5,11 @@ use crate::osc133::RowMarkers;
 use crate::theme::{ColorMode, Theme, ThemeBg, ThemeColor};
 use crate::tool_card::{ToolCallCard, ToolResultView};
 use crate::width::str_width;
-use crate::{Line, Span};
+use crate::Line;
 use ratatui::style::Modifier;
 
 fn view() -> AgentView {
     AgentView::new(Theme::builtin("prime", ColorMode::TrueColor))
-}
-
-#[test]
-fn plugin_footer_shares_one_row_with_speed_and_prioritizes_the_label() {
-    let mut view = view();
-    let label = "歯 · status";
-    view.plugin_label = Some(label.into());
-    let width = str_width(label);
-    let yellow = Span::styled(
-        label,
-        ratatui::style::Style::default().fg(ratatui::style::Color::Yellow),
-    );
-    assert_eq!(view.plugin_footer(width), Some(vec![yellow.clone()]));
-    view.chrome.speed_text = Some("8 tok/s".into());
-    assert_eq!(view.plugin_footer(width), Some(vec![yellow.clone()]));
-    let mut expected = vec![yellow, Span::raw("   ")];
-    expected.extend(crate::chrome::render_speed_footer(
-        "8 tok/s",
-        &view.theme,
-        7,
-    ));
-    assert_eq!(view.plugin_footer(width + 10), Some(expected));
 }
 
 #[test]

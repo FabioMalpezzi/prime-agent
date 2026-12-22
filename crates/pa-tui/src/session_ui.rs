@@ -22,6 +22,7 @@ mod run_state;
 mod sessions_fork;
 mod settings;
 mod share;
+mod status_plugin;
 mod stream;
 mod window;
 pub(crate) use window::TranscriptPageNote;
@@ -172,7 +173,8 @@ pub(crate) struct SessionUi {
     pub(crate) attach_cursor_present: bool,
     session_name: Option<String>,
     cwd: PathBuf,
-    pub(crate) session_cwd: PathBuf,
+    session_cwd: PathBuf,
+    status_plugin: Option<status_plugin::StatusPlugin>,
     resume_changed: bool,
     session_dir: Option<PathBuf>,
     script_path: Option<PathBuf>,

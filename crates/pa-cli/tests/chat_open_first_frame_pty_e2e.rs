@@ -26,7 +26,6 @@ use std::time::{Duration, Instant};
 
 use nix::fcntl::{fcntl, FcntlArg::F_SETFL, OFlag};
 use nix::pty::{openpty, Winsize};
-use nix::unistd::Pid;
 use serde_json::{json, Value};
 
 use pa_tui::interactive::{
@@ -73,7 +72,7 @@ fn chat_open_first_frame_pins_the_first_paint() {
         Ok(guard) => guard,
         Err(poisoned) => poisoned.into_inner(),
     };
-    let mut harness = ChatOpenHarness::start();
+    let mut harness = ChatOpenHarness::start(/*plugin*/ None);
 
     // The one complete frame: transcript, title row, and dock row all land;
     // each wait is an observable-readiness barrier, not a wall-clock window.
@@ -86,7 +85,7 @@ fn chat_open_first_frame_pins_the_first_paint() {
     // whole byte stream.
     harness.drain_until_quiet(10);
     let collected = harness.output();
-    harness.finish();
+    drop(harness);
     let stream: &[u8] = &collected;
 
     // Ghostty stores keyboard flags per screen. Enable them after the completed first
@@ -121,6 +120,74 @@ fn chat_open_first_frame_pins_the_first_paint() {
     );
 }
 
+/// A direct attach holds the splash, so this is the first actual chat paint.
+/// The first invocation keeps a FIFO open until teardown or the worker's timeout.
+#[test]
+fn a_hanging_status_command_never_blocks_first_paint_or_typing() {
+    use std::fs::{self, OpenOptions};
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+
+    let _lock = HARNESS_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let dir = tempfile::tempdir().expect("plugin directory");
+    let ready = dir.path().join("ready");
+    let gate = dir.path().join("gate");
+    for path in [&ready, &gate] {
+        nix::unistd::mkfifo(path, nix::sys::stat::Mode::S_IRWXU).expect("plugin FIFO");
+    }
+    let _gate = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(gate)
+        .expect("hold gate");
+    let mut signal = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK)
+        .open(ready)
+        .expect("listen for plugin");
+    let plugin = dir.path().join("status");
+    fs::write(
+        &plugin,
+        "#!/bin/sh\nset -Ce\n: > invoked\nexec 3>ready\nprintf x >&3\nread -r line <gate\n",
+    )
+    .expect("write plugin");
+    fs::set_permissions(&plugin, fs::Permissions::from_mode(0o700)).expect("make executable");
+
+    let mut harness = ChatOpenHarness::start(Some(&plugin));
+    harness.wait_from_start("settled answer", "the transcript painted");
+    harness.wait_from_start("\x1b[?2026l", "first paint completed");
+    wait_readable(&signal, Duration::from_secs(10));
+    let mut byte = [0];
+    signal.read_exact(&mut byte).expect("plugin started");
+    // A single character survives differential painting without intervening cursor moves.
+    harness
+        .master
+        .file
+        .write_all("λ".as_bytes())
+        .expect("type into editor");
+    harness.wait_from_start("λ", "editor echoed input");
+    assert!(
+        matches!(signal.read(&mut byte), Err(e) if e.kind() == std::io::ErrorKind::WouldBlock),
+        "the first status command already exited before the echo (FIFO closed)"
+    );
+}
+
+fn wait_readable(file: &std::fs::File, timeout: Duration) {
+    let mut fd = libc::pollfd {
+        fd: file.as_raw_fd(),
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    // SAFETY: fd holds one valid poll entry for the duration of this call.
+    let count = unsafe { libc::poll(&raw mut fd, 1, timeout.as_millis() as i32) };
+    assert!(
+        count >= 0,
+        "poll failed: {}",
+        std::io::Error::last_os_error()
+    );
+}
+
 /// Whether this runner is attached to a controlling-terminal session (the
 /// child re-exec needs a session it can leave and re-enter safely).
 fn session_runner() -> bool {
@@ -139,6 +206,7 @@ fn session_runner() -> bool {
 
 /// One pty-backed product child plus the mock supervisor it attaches to.
 struct ChatOpenHarness {
+    _dir: tempfile::TempDir,
     child: Child,
     /// The mock-supervisor server thread's join handle (it exits with the child's connection).
     _server: std::thread::JoinHandle<()>,
@@ -146,7 +214,7 @@ struct ChatOpenHarness {
 }
 
 impl ChatOpenHarness {
-    fn start() -> ChatOpenHarness {
+    fn start(plugin: Option<&std::path::Path>) -> ChatOpenHarness {
         let dir = tempfile::TempDir::new().expect("temp dir");
         let socket = dir.path().join("tui.sock");
         let supervisor = MockSupervisor::bind(&socket);
@@ -163,11 +231,9 @@ impl ChatOpenHarness {
         )
         .expect("open pty");
 
-        let child = spawn_child(&socket, &pty.slave);
-        // Leak the temp dir's socket path on purpose: the child needs it for
-        // the test's lifetime, and the whole tree dies with the child.
-        std::mem::forget(dir);
+        let child = spawn_child(&socket, &pty.slave, plugin);
         ChatOpenHarness {
+            _dir: dir,
             child,
             _server: server,
             master: PtyReader::new(pty.master),
@@ -185,8 +251,10 @@ impl ChatOpenHarness {
     fn output(&self) -> Vec<u8> {
         self.master.output.clone()
     }
+}
 
-    fn finish(mut self) {
+impl Drop for ChatOpenHarness {
+    fn drop(&mut self) {
         let _ = self.child.kill();
         // Reap the child so no zombie is left behind.
         let _ = self.child.wait();
@@ -247,7 +315,12 @@ impl PtyReader {
                     "timeout waiting for {what} (needle {needle:?}); pty tail since mark:\n{text}"
                 );
             }
-            std::thread::sleep(Duration::from_millis(20));
+            if result.is_err() {
+                wait_readable(
+                    &self.file,
+                    deadline.saturating_duration_since(Instant::now()),
+                );
+            }
         }
     }
 }
@@ -273,11 +346,14 @@ fn count_occurrences(haystack: &[u8], needle: &[u8]) -> usize {
 
 /// A child process group of this very binary, re-executed in child mode with the
 /// pty slave as its terminal and no tmux.
-fn spawn_child(socket: &std::path::Path, slave: &OwnedFd) -> Child {
-    // Runs between fork and exec in the child: setpgid moves it into its own process group, inside
-    // the runner's session.
-    fn make_process_group() -> std::io::Result<()> {
-        nix::unistd::setpgid(Pid::from_raw(0), Pid::from_raw(0))?;
+fn spawn_child(
+    socket: &std::path::Path,
+    slave: &OwnedFd,
+    plugin: Option<&std::path::Path>,
+) -> Child {
+    // The plugin test can run without a controlling terminal on the runner.
+    fn make_session() -> std::io::Result<()> {
+        nix::unistd::setsid()?;
         Ok(())
     }
     let mut command = Command::new(std::env::current_exe().expect("test binary"));
@@ -295,10 +371,16 @@ fn spawn_child(socket: &std::path::Path, slave: &OwnedFd) -> Child {
         .stdin(slave_as_stdio(slave))
         .stdout(slave_as_stdio(slave))
         .stderr(slave_as_stdio(slave));
-    // SAFETY: the pre_exec hook is the supported std seam for
-    // process-group setup; it runs post-fork pre-exec in the child only
-    // and cannot disturb this process.
-    unsafe { command.pre_exec(make_process_group) };
+    command.env_remove("PRIME_AGENT_STATUS_PLUGIN");
+    if let Some(path) = plugin {
+        command.env("PRIME_AGENT_STATUS_PLUGIN", path);
+    }
+    if plugin.is_some() {
+        // SAFETY: setsid is async-signal-safe and affects only the child.
+        unsafe { command.pre_exec(make_session) };
+    } else {
+        command.process_group(0);
+    }
     command.spawn().expect("spawn child")
 }
 

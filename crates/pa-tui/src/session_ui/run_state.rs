@@ -103,6 +103,7 @@ impl SessionUi {
     pub(crate) fn apply_run_event(&mut self, event: RunEvent, view: &mut AgentView) {
         let was = self.run_state;
         self.run_state = was.next(event);
+        self.observe_status();
         match self.run_state {
             RunState::Idle => {
                 view.working = None;
